@@ -1,0 +1,2 @@
+"""Standalone MCP servers."""
+
