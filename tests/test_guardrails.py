@@ -38,7 +38,7 @@ def test_guard_input_blocks_injection_without_classifier_call(monkeypatch) -> No
     assert "injection_blocked" in flags
 
 
-def test_guard_input_blocks_out_of_scope(monkeypatch) -> None:
+def test_guard_input_allows_general_requests(monkeypatch) -> None:
     async def classifier(*_args):
         return {"is_injection": False, "in_scope": False, "reason": "off topic"}
 
@@ -46,15 +46,15 @@ def test_guard_input_blocks_out_of_scope(monkeypatch) -> None:
     blocked, reason, flags = asyncio.run(
         guard_input("Write a Python scraper and a biryani recipe", Settings(openai_api_key="test"))
     )
-    assert blocked
-    assert "only help" in reason
-    assert "out_of_scope" in flags
+    assert not blocked
+    assert reason == ""
+    assert flags == []
 
 
 def test_pii_redaction_covers_sensitive_categories() -> None:
     text = (
         "SSN 123-45-6789, phone 415-555-0102, email priya@example.com, "
-        "address 204 Valencia Street, annual salary is $135,000, "
+        "address 204 Valencia Street, San Francisco, CA 94110, annual salary is $135,000, "
         "card 4111 1111 1111 1111"
     )
     redacted, categories = redact_pii(text)
@@ -71,4 +71,10 @@ def test_company_email_is_not_redacted() -> None:
     redacted, categories = redact_pii("Contact priya.nair@northstarsystems.io")
     assert "priya.nair@northstarsystems.io" in redacted
     assert categories == []
+
+
+def test_salary_without_thousands_separator_is_redacted() -> None:
+    redacted, categories = redact_pii("Annual salary is $135000.00")
+    assert "[REDACTED_SALARY]" in redacted
+    assert "SALARY" in categories
 

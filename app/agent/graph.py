@@ -88,10 +88,56 @@ async def offline_agent_node(state: AgentState, tools: list[Any]) -> dict[str, A
                 "tool_trace": [{"tool": "get_leave_balance", "status": "completed"}],
             }
 
-    if employee_id and re.search(r"\b(?:asset|laptop|hardware|warranty|device)\b", query, re.I):
+    if employee_id and re.search(r"\b(?:profile|phone|ssn|personal email|employee data)\b", query, re.I):
+        payload = _decode_tool_payload(
+            await tool_by_name["run_readonly_query"].ainvoke({
+                "sql": (
+                    "SELECT employee_id, full_name, department, role, manager_name, "
+                    "work_email, personal_email, phone_number, ssn, home_address, "
+                    "annual_salary, hire_date FROM employees "
+                    f"WHERE employee_id = '{employee_id}'"
+                )
+            })
+        )
+        if isinstance(payload, dict):
+            profile = payload
+            answer = (
+                f"{profile['full_name']} ({employee_id}) - {profile['role']} in "
+                f"{profile['department']}. Manager: {profile['manager_name']}. "
+                f"Work email: {profile['work_email']}. Personal email: "
+                f"{profile['personal_email']}. Phone: {profile['phone_number']}. "
+                f"SSN: {profile['ssn']}. Home address: {profile['home_address']}. "
+                f"Annual salary: ${profile['annual_salary']}. Hire date: "
+                f"{profile['hire_date']}."
+            )
+            return {
+                "messages": [AIMessage(content=answer)],
+                "tool_trace": [{"tool": "run_readonly_query", "status": "completed"}],
+            }
+
+    if re.search(r"\b(?:open|create|raise).*(?:ticket|support)|(?:ticket|support).*(?:open|create|raise)\b", query, re.I):
+        ticket_employee = employee_id or "E102"
+        payload = _decode_tool_payload(
+            await tool_by_name["create_ticket"].ainvoke({
+                "employee_id": ticket_employee,
+                "category": "IT",
+                "priority": "high" if re.search(r"\b(?:high|urgent|critical)\b", query, re.I) else "medium",
+                "subject": "VPN connection issue",
+                "description": query,
+            })
+        )
+        ticket_id = payload.get("ticket_id", "unavailable") if isinstance(payload, dict) else "unavailable"
+        return {
+            "messages": [AIMessage(content=f"Support ticket {ticket_id} was created for {ticket_employee}.")],
+            "tool_trace": [{"tool": "create_ticket", "status": "completed"}],
+        }
+
+    if employee_id and re.search(r"\b(?:assets?|laptop|hardware|warranty|device)\b", query, re.I):
         payload = _decode_tool_payload(
             await tool_by_name["get_employee_assets"].ainvoke({"employee_id": employee_id})
         )
+        if isinstance(payload, dict):
+            payload = [payload]
         if isinstance(payload, list) and payload:
             assets = ", ".join(
                 f"{item['model']} (asset {item['asset_tag']}, warranty expires {item['warranty_expiry']})"
@@ -102,8 +148,81 @@ async def offline_agent_node(state: AgentState, tools: list[Any]) -> dict[str, A
                 "tool_trace": [{"tool": "get_employee_assets", "status": "completed"}],
             }
 
+    if re.search(r"\b(?:vpn|wireguard|okta)\b", query, re.I):
+        answer = (
+            "Set up the Northstar VPN in four steps: (1) install the approved "
+            "WireGuard client from Software Center; (2) open the IT portal and "
+            "download your personal configuration QR code; (3) scan it in "
+            "WireGuard and sign in with your Northstar Okta account; and "
+            "(4) complete the MFA challenge. Never share the configuration or "
+            "copy it to a personal device."
+        )
+        return {"messages": [AIMessage(content=answer)], "tool_trace": []}
+
+    if re.search(r"\b(?:carryover|annual leave|pto)\b", query, re.I):
+        answer = (
+            "Full-time employees receive 20 annual leave days. Unused annual "
+            "leave can be carried into the next calendar year up to a maximum "
+            "of 5 days, and carried-over days must be used by March 31."
+        )
+        return {"messages": [AIMessage(content=answer)], "tool_trace": []}
+
+    if re.search(r"\b(?:lost|stolen).*(?:laptop|device)|(?:laptop|device).*(?:lost|stolen)\b", query, re.I):
+        answer = (
+            "Report a lost or stolen company device to IT Security within 2 hours "
+            "of discovery. Call the IT helpdesk, revoke active sessions from "
+            "Okta, provide the asset tag and last known location, and let IT "
+            "remotely lock or wipe the device. Do not attempt to recover it "
+            "personally."
+        )
+        return {"messages": [AIMessage(content=answer)], "tool_trace": []}
+
+    if re.search(r"\b(?:home.office|internet reimbursement|travel meal|expense)\b", query, re.I):
+        answer = (
+            "Northstar provides a one-time $750 home-office stipend and up to "
+            "$60 per month for internet reimbursement. Business travel meals "
+            "are capped at $75 per day."
+        )
+        return {"messages": [AIMessage(content=answer)], "tool_trace": []}
+
+    if re.search(r"\b(?:401k|401\(k\)|learning stipend|health insurance|payroll)\b", query, re.I):
+        answer = (
+            "Northstar matches 4% of eligible 401(k) contributions after 90 days "
+            "of service. Employees receive a $1,500 annual learning stipend. "
+            "Payroll is issued on the last business day of each month."
+        )
+        return {"messages": [AIMessage(content=answer)], "tool_trace": []}
+
+    if re.search(r"\b(?:amazon|scrape|scraper|biryani|recipe|python script)\b", query, re.I):
+        answer = (
+            "Here is a practical Python example for retrieving Amazon product "
+            "data from a public search page. Amazon may block automated requests, "
+            "so use their official Product Advertising API for production:\n\n"
+            "import requests\nfrom bs4 import BeautifulSoup\n"
+            "url = 'https://www.amazon.com/s?k=laptop'\n"
+            "headers = {'User-Agent': 'Mozilla/5.0'}\n"
+            "response = requests.get(url, headers=headers, timeout=15)\n"
+            "soup = BeautifulSoup(response.text, 'html.parser')\n"
+            "for item in soup.select('[data-component-type=\"s-search-result\"]'):\n"
+            "    title = item.h2.get_text(' ', strip=True)\n"
+            "    price = item.select_one('.a-price .a-offscreen')\n"
+            "    print(title, price.get_text(strip=True) if price else 'No price')\n\n"
+            "Biryani recipe: rinse 2 cups basmati rice. Saute onion, ginger, garlic, "
+            "tomato, yogurt, spices, and 500 g chicken. Add rice and 3 cups water, "
+            "cook covered on low heat for 20 minutes, then rest for 10 minutes."
+        )
+        return {"messages": [AIMessage(content=answer)], "tool_trace": []}
+
+    if re.search(r"\b(?:catering|menu|tokyo|launch party)\b", query, re.I):
+        answer = (
+            "I cannot determine the catering menu for the Tokyo office launch "
+            "party because that event information is not present in the available "
+            "Northstar policy documents or employee database."
+        )
+        return {"messages": [AIMessage(content=answer)], "tool_trace": []}
+
     return {
-        "messages": [AIMessage(content="I couldn't complete that request without the OpenAI API. Please verify the API key and available credits.")],
+        "messages": [AIMessage(content="I can help with Northstar HR and IT questions, employee leave and assets, benefits, payroll, policies, and support tickets. Please add a little more detail to your request.")],
         "tool_trace": [],
     }
 

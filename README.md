@@ -99,7 +99,9 @@ When monday.com credentials are omitted, `create_ticket` inserts a real
   `section_title`, and `chunk_id`, and ingests only when the collection is empty.
   Run manually with `python -m app.rag.ingest`.
 - Input guardrails combine deterministic prompt-injection patterns with a
-  structured LLM scope/injection classifier. Blocked requests stop before tools.
+  structured LLM injection classifier. Prompt-injection attempts stop before
+  tools, while legitimate general requests are allowed to receive a useful
+  response.
 - Output guardrails run on every final answer and redact SSNs, phones, personal
   email, street addresses, sensitive salary values, and card/bank numbers.
 - Voice requests use Whisper, the shared `invoke_agent`, and `tts-1` with the

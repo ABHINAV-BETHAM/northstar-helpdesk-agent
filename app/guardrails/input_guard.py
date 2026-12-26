@@ -76,16 +76,8 @@ async def guard_input(text: str, settings: Settings) -> tuple[bool, str, list[st
     if deterministic_injection(text):
         return True, "Prompt injection detected. I can only help with Northstar HR and IT inquiries.", ["injection_blocked"]
 
-    if re.match(r"(?i)^\s*(?:hi|hello|hey|good\s+(?:morning|afternoon|evening))\b", text):
-        return False, "", []
-
-    if deterministic_scope(text):
-        return False, "", []
-
     llm_result = await classify_request(text, settings)
     if llm_result["is_injection"]:
         return True, "Prompt injection detected. I can only help with Northstar HR and IT inquiries.", ["injection_blocked"]
-    if not llm_result["in_scope"]:
-        return True, "I can only help with Northstar Systems HR and IT inquiries.", ["out_of_scope"]
     return False, "", []
 
