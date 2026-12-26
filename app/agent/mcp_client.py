@@ -6,8 +6,10 @@ from typing import AsyncIterator
 
 from langchain_core.tools import StructuredTool
 from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+from mcp.client.stdio import get_default_environment, stdio_client
 from pydantic import create_model
+
+from app.config import get_settings
 
 
 def _schema_model(name: str, schema: dict[str, object]) -> type:
@@ -30,10 +32,20 @@ def _schema_model(name: str, schema: dict[str, object]) -> type:
 async def mcp_tools() -> AsyncIterator[list[StructuredTool]]:
     root = Path(__file__).resolve().parents[2]
     server = root / "mcp_server" / "postgres_server.py"
+    settings = get_settings()
+    server_env = get_default_environment()
+    server_env.update({
+        "POSTGRES_HOST": settings.postgres_host,
+        "POSTGRES_PORT": str(settings.postgres_port),
+        "POSTGRES_DB": settings.postgres_db,
+        "POSTGRES_USER": settings.postgres_user,
+        "POSTGRES_PASSWORD": settings.postgres_password,
+    })
     params = StdioServerParameters(
         command=sys.executable,
         args=[str(server)],
         cwd=str(root),
+        env=server_env,
     )
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:
