@@ -17,6 +17,10 @@
       --soft: #f4f7fb;
     }
     * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      overflow: hidden;
+    }
     body {
       margin: 0;
       min-height: 100vh;
@@ -29,7 +33,7 @@
     button, input { font: inherit; }
     .app-shell {
       width: min(1480px, calc(100% - 32px));
-      min-height: calc(100vh - 32px);
+      height: calc(100vh - 32px);
       margin: 16px auto;
       display: grid;
       grid-template-columns: 248px minmax(0, 1fr);
@@ -45,6 +49,8 @@
       padding: 24px 18px;
       background: #f8fafc;
       border-right: 1px solid var(--line);
+      min-height: 0;
+      overflow-y: auto;
     }
     .brand {
       display: flex;
@@ -104,6 +110,53 @@
       border-radius: 13px;
       background: white;
     }
+    .history-section {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+    .history-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8px 8px;
+      color: #98a2b3;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+    }
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .history-item {
+      width: 100%;
+      padding: 9px 10px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: #475467;
+      text-align: left;
+      cursor: pointer;
+    }
+    .history-item:hover { background: #eef3fb; }
+    .history-item.active { background: #e9effc; color: #1d4ed8; }
+    .history-title {
+      display: block;
+      overflow: hidden;
+      font-size: 12px;
+      font-weight: 650;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .history-meta {
+      display: block;
+      margin-top: 3px;
+      color: #98a2b3;
+      font-size: 10px;
+    }
     .status-dot {
       width: 8px;
       height: 8px;
@@ -116,12 +169,14 @@
       display: grid;
       grid-template-columns: minmax(0, 1fr) 330px;
       background: white;
+      min-height: 0;
     }
     .chat-column {
       min-width: 0;
       display: grid;
       grid-template-rows: auto 1fr auto;
-      min-height: calc(100vh - 34px);
+      height: 100%;
+      min-height: 0;
     }
     .topbar {
       min-height: 76px;
@@ -152,6 +207,7 @@
     .secondary-button { padding: 0 14px; font-size: 13px; font-weight: 650; }
     .icon-button:hover, .secondary-button:hover { background: #f8fafc; border-color: #cfd5df; }
     .thread {
+      min-height: 0;
       overflow-y: auto;
       padding: 34px clamp(22px, 5vw, 74px) 28px;
       scroll-behavior: smooth;
@@ -442,11 +498,29 @@
       .main { grid-template-columns: minmax(0, 1fr) 280px; }
     }
     @media (max-width: 780px) {
-      .app-shell { width: 100%; min-height: 100vh; margin: 0; border: 0; border-radius: 0; grid-template-columns: 1fr; }
+      .app-shell { width: 100%; height: 100vh; margin: 0; border: 0; border-radius: 0; grid-template-columns: 1fr; }
       .sidebar { display: none; }
+      .sidebar.mobile-open {
+        display: flex;
+        position: fixed;
+        inset: 0 auto 0 0;
+        z-index: 50;
+        width: 280px;
+        padding: 20px 18px;
+        background: #f8fafc;
+        box-shadow: 18px 0 45px rgba(16, 24, 40, .18);
+      }
+      .sidebar.mobile-open .brand { justify-content: flex-start; }
+      .sidebar.mobile-open .brand-copy,
+      .sidebar.mobile-open .nav-label,
+      .sidebar.mobile-open .nav-text,
+      .sidebar.mobile-open .sidebar-footer {
+        display: block;
+      }
+      .sidebar.mobile-open .nav-item { justify-content: flex-start; }
       .main { grid-template-columns: 1fr; }
       .context-panel { display: none; }
-      .chat-column { min-height: 100vh; }
+      .chat-column { height: 100vh; min-height: 0; }
       .topbar { padding: 13px 16px; }
       .topbar p { display: none; }
       .thread { padding: 24px 16px 18px; }
@@ -490,6 +564,12 @@
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h5M8 17h3"/></svg>
         <span class="nav-text">My tickets</span>
       </button>
+      <section class="history-section" aria-label="Recent chats">
+        <div class="history-heading">
+          <span>Recent chats</span>
+        </div>
+        <div id="historyList" class="history-list"></div>
+      </section>
       <div class="sidebar-footer">
         <div style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700">
           <span class="status-dot"></span>
@@ -503,7 +583,7 @@
       <section class="chat-column">
         <header class="topbar">
           <div style="display:flex;align-items:center;gap:12px">
-            <button class="icon-button mobile-menu" type="button" aria-label="Open navigation">
+            <button id="mobileMenu" class="icon-button mobile-menu" type="button" aria-label="Open navigation">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
             <div>
@@ -614,6 +694,7 @@
 
   <script>
     const thread = document.getElementById("thread");
+    const threadInner = document.querySelector(".thread-inner");
     const messages = document.getElementById("messages");
     const query = document.getElementById("query");
     const chatForm = document.getElementById("chatForm");
@@ -623,12 +704,169 @@
     const voiceStatus = document.getElementById("voiceStatus");
     const voiceTimer = document.getElementById("voiceTimer");
     const welcome = document.getElementById("welcome");
-    const sessionId = crypto.randomUUID();
+    const historyList = document.getElementById("historyList");
+    const sidebar = document.querySelector(".sidebar");
+    const STORAGE_KEY = "northstar-helpdesk-state-v1";
+    const tabConfig = {
+      helpdesk: {
+        title: "Northstar Helpdesk",
+        subtitle: "HR & IT support, available whenever you need it",
+        welcomeTitle: "How can we help today?",
+        welcomeCopy: "Get answers about company policies, check employee leave and assets, or create an IT support ticket.",
+        quick: [
+          ["Leave policy", "Check annual leave, PTO, and carryover rules.", "What is the carryover limit for unused annual leave?"],
+          ["VPN help", "Learn the approved WireGuard and Okta setup.", "How do I set up WireGuard VPN with Okta?"],
+          ["Employee lookup", "Check a demo employee's leave balance.", "How many leave days does E102 have left?"],
+          ["Create a ticket", "Open a support request with the right details.", "My VPN keeps disconnecting. Open a high-priority IT ticket for E102."]
+        ]
+      },
+      leave: {
+        title: "Leave & PTO",
+        subtitle: "Annual leave, sick leave, parental leave, and carryover",
+        welcomeTitle: "Plan your leave with confidence",
+        welcomeCopy: "Review Northstar leave entitlements and the approval workflow.",
+        quick: [
+          ["Annual leave", "View the full-time annual leave entitlement.", "How many annual leave days do full-time employees receive?"],
+          ["Carryover", "Check the carryover limit and deadline.", "What is the carryover limit for unused annual leave?"],
+          ["Sick leave", "Review paid sick leave rules.", "How much sick leave do full-time employees receive?"],
+          ["Parental leave", "Check eligibility and notice periods.", "What is the parental leave policy?"]
+        ]
+      },
+      it: {
+        title: "IT Support",
+        subtitle: "VPN, laptops, security, software, and device support",
+        welcomeTitle: "Resolve IT issues faster",
+        welcomeCopy: "Get approved setup steps, security guidance, and support ticket help.",
+        quick: [
+          ["VPN setup", "Configure WireGuard with Okta.", "How do I set up WireGuard VPN with Okta?"],
+          ["Lost device", "Follow the required incident steps.", "My laptop was lost. What should I do?"],
+          ["Laptop refresh", "Check the replacement cycle.", "What is the laptop refresh cycle?"],
+          ["Phishing", "Report a suspicious message safely.", "How do I report a phishing email?"]
+        ]
+      },
+      benefits: {
+        title: "Benefits & Payroll",
+        subtitle: "Insurance, retirement, learning, and pay schedule",
+        welcomeTitle: "Understand your benefits",
+        welcomeCopy: "Find clear answers about payroll, health insurance, retirement, and learning support.",
+        quick: [
+          ["Payroll", "Check the monthly pay schedule.", "When are employees paid?"],
+          ["Health insurance", "Review enrollment windows.", "When is the health insurance enrollment window?"],
+          ["401(k)", "See the company match.", "What is the 401(k) match?"],
+          ["Learning stipend", "Check the annual allowance.", "What is the learning stipend?"]
+        ]
+      },
+      tickets: {
+        title: "Support Tickets",
+        subtitle: "Create and track Northstar support requests",
+        welcomeTitle: "Open the right support ticket",
+        welcomeCopy: "Describe the issue and the assistant can create a real ticket for the selected employee.",
+        quick: [
+          ["VPN ticket", "Open a high-priority VPN request.", "My VPN keeps disconnecting. Open a high-priority IT ticket for E102."],
+          ["Laptop ticket", "Report a broken laptop.", "My laptop is broken. Open an IT ticket for E102."],
+          ["Software ticket", "Request software approval.", "I need software approval. Open a ticket for E102."],
+          ["Ticket details", "See the required ticket information.", "What details are needed to open an IT support ticket?"]
+        ]
+      }
+    };
+
+    let activeTab = "helpdesk";
+    let sessionId = "";
     let recorder = null;
     let chunks = [];
     let timer = null;
     let recordingStarted = 0;
     let busy = false;
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (parsed && Array.isArray(parsed.sessions)) {
+          return {
+            sessions: parsed.sessions,
+            activeByTab: parsed.activeByTab || {},
+            activeSessionId: parsed.activeSessionId || "",
+            activeTab: parsed.activeTab || "helpdesk"
+          };
+        }
+      } catch {
+        // A fresh state is used when browser storage is unavailable.
+      }
+      return {sessions: [], activeByTab: {}, activeSessionId: "", activeTab: "helpdesk"};
+    }
+
+    function saveState() {
+      try {
+        state.activeSessionId = sessionId;
+        state.activeTab = activeTab;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        // Chat remains usable when browser storage is unavailable.
+      }
+    }
+
+    function getSession(id) {
+      return state.sessions.find(item => item.id === id);
+    }
+
+    function createSession(tab) {
+      const session = {
+        id: crypto.randomUUID(),
+        tab,
+        title: "New chat",
+        messages: [],
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      state.sessions.unshift(session);
+      state.activeByTab[tab] = session.id;
+      sessionId = session.id;
+      activeTab = tab;
+      saveState();
+      return session;
+    }
+
+    function saveCurrentSession() {
+      const session = getSession(sessionId);
+      if (!session) return;
+      session.updatedAt = Date.now();
+      state.sessions = [session, ...state.sessions.filter(item => item.id !== sessionId)];
+      state.activeByTab[activeTab] = sessionId;
+      saveState();
+    }
+
+    function renderHistory() {
+      historyList.replaceChildren();
+      const sorted = [...state.sessions].sort((a, b) => b.updatedAt - a.updatedAt);
+      sorted.forEach(session => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "history-item";
+        if (session.id === sessionId) item.classList.add("active");
+        const title = document.createElement("span");
+        title.className = "history-title";
+        title.textContent = session.title;
+        const meta = document.createElement("span");
+        meta.className = "history-meta";
+        const label = tabConfig[session.tab]?.title || "Helpdesk";
+        meta.textContent = `${label} · ${new Date(session.updatedAt).toLocaleDateString([], {month:"short", day:"numeric"})}`;
+        item.append(title, meta);
+        item.onclick = () => {
+          loadSession(session.id);
+          sidebar.classList.remove("mobile-open");
+        };
+        historyList.appendChild(item);
+      });
+    }
+
+    function showWelcome() {
+      threadInner.prepend(welcome);
+    }
+
+    function hideWelcome() {
+      welcome.remove();
+    }
 
     function escapeHtml(value) {
       const node = document.createElement("div");
@@ -637,15 +875,13 @@
     }
 
     function scrollToBottom() {
-      thread.scrollTop = thread.scrollHeight;
+      requestAnimationFrame(() => {
+        thread.scrollTo({top: thread.scrollHeight, behavior: "smooth"});
+      });
     }
 
-    function removeWelcome() {
-      if (welcome) welcome.remove();
-    }
-
-    function addMessage(text, role = "assistant") {
-      removeWelcome();
+    function addMessage(text, role = "assistant", data = null, persist = true) {
+      hideWelcome();
       const row = document.createElement("div");
       row.className = `message-row ${role}`;
       const avatar = document.createElement("div");
@@ -657,6 +893,49 @@
       row.appendChild(role === "user" ? bubble : avatar);
       row.appendChild(role === "user" ? avatar : bubble);
       messages.appendChild(row);
+
+      if (data) {
+        const meta = document.createElement("div");
+        meta.className = "message-meta";
+        (data.guardrail_flags || []).forEach(flag => {
+          const badge = document.createElement("span");
+          badge.className = "badge guard";
+          badge.textContent = flag.replaceAll("_", " ");
+          meta.appendChild(badge);
+        });
+        (data.tools_used || []).forEach(tool => {
+          const badge = document.createElement("span");
+          badge.className = "badge tool";
+          badge.textContent = `Tool: ${tool.replaceAll("_", " ")}`;
+          meta.appendChild(badge);
+        });
+        (data.sources || []).forEach(source => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "source-button";
+          button.textContent = `${source.source_file} · ${source.section_title}`;
+          button.title = `Citation: ${source.source_file}, ${source.section_title}`;
+          meta.appendChild(button);
+        });
+        if (meta.childElementCount) bubble.appendChild(meta);
+      }
+
+      if (persist) {
+        const session = getSession(sessionId);
+        if (session) {
+          const storedData = data ? {
+            guardrail_flags: data.guardrail_flags || [],
+            tools_used: data.tools_used || [],
+            sources: data.sources || []
+          } : null;
+          session.messages.push({role, text, data: storedData});
+          if (role === "user") {
+            session.title = text.length > 42 ? `${text.slice(0, 42)}…` : text;
+          }
+          saveCurrentSession();
+          renderHistory();
+        }
+      }
       scrollToBottom();
       return bubble;
     }
@@ -677,45 +956,70 @@
     function renderResult(data, transcript = "") {
       removeTyping();
       if (transcript) addMessage(transcript, "user");
-      const bubble = addMessage(data.answer || "I couldn't complete that request.");
-      const meta = document.createElement("div");
-      meta.className = "message-meta";
-
-      (data.guardrail_flags || []).forEach(flag => {
-        const badge = document.createElement("span");
-        badge.className = "badge guard";
-        badge.textContent = flag.replaceAll("_", " ");
-        meta.appendChild(badge);
-      });
-
-      (data.tools_used || []).forEach(tool => {
-        const badge = document.createElement("span");
-        badge.className = "badge tool";
-        badge.textContent = `Tool: ${tool.replaceAll("_", " ")}`;
-        meta.appendChild(badge);
-      });
-
-      (data.sources || []).forEach(source => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "source-button";
-        button.textContent = `${source.source_file} · ${source.section_title}`;
-        button.title = `Citation: ${source.source_file}, ${source.section_title}`;
-        button.onclick = () => {
-          const detail = document.createElement("div");
-          detail.className = "badge";
-          detail.textContent = `Source: ${source.source_file} — ${source.section_title}`;
-          meta.appendChild(detail);
-        };
-        meta.appendChild(button);
-      });
-
-      if (meta.childElementCount) bubble.appendChild(meta);
+      addMessage(data.answer || "I couldn't complete that request.", "assistant", data);
       if (data.audio_base64) {
         const audio = new Audio(`data:audio/mp3;base64,${data.audio_base64}`);
         audio.play().catch(() => {});
       }
       scrollToBottom();
+    }
+
+    function updateTabUI(tab) {
+      const config = tabConfig[tab] || tabConfig.helpdesk;
+      document.querySelectorAll("[data-nav]").forEach(item => {
+        item.classList.toggle("active", item.dataset.nav === tab);
+      });
+      document.querySelector(".topbar h1").textContent = config.title;
+      document.querySelector(".topbar p").textContent = config.subtitle;
+      welcome.querySelector("h2").textContent = config.welcomeTitle;
+      welcome.querySelector("p").textContent = config.welcomeCopy;
+      document.querySelectorAll("[data-prompt]").forEach((card, index) => {
+        const item = config.quick[index];
+        if (!item) return;
+        card.dataset.prompt = item[2];
+        card.querySelector("strong").textContent = item[0];
+        card.querySelector("strong").nextElementSibling.textContent = item[1];
+      });
+    }
+
+    function loadSession(id) {
+      const session = getSession(id);
+      if (!session) return;
+      saveCurrentSession();
+      sessionId = session.id;
+      activeTab = session.tab;
+      state.activeSessionId = sessionId;
+      state.activeTab = activeTab;
+      state.activeByTab[activeTab] = sessionId;
+      saveState();
+      updateTabUI(activeTab);
+      messages.replaceChildren();
+      if (session.messages.length) {
+        hideWelcome();
+        session.messages.forEach(item => addMessage(item.text, item.role, item.data, false));
+      } else {
+        showWelcome();
+      }
+      renderHistory();
+      scrollToBottom();
+    }
+
+    function switchTab(tab) {
+      saveCurrentSession();
+      activeTab = tab;
+      state.activeTab = tab;
+      let id = state.activeByTab[tab];
+      if (!getSession(id)) {
+        id = createSession(tab).id;
+      }
+      loadSession(id);
+    }
+
+    function startNewChat() {
+      saveCurrentSession();
+      const session = createSession(activeTab);
+      loadSession(session.id);
+      query.focus();
     }
 
     async function sendQuery(text) {
@@ -768,23 +1072,16 @@
 
     document.querySelectorAll("[data-nav]").forEach(button => {
       button.onclick = () => {
-        document.querySelectorAll("[data-nav]").forEach(item => item.classList.remove("active"));
-        button.classList.add("active");
-        const prompts = {
-          leave: "What is the annual leave entitlement and carryover limit?",
-          it: "How do I set up WireGuard VPN with Okta?",
-          benefits: "What is the 401(k) match and learning stipend?",
-          tickets: "How do I open an IT support ticket?"
-        };
-        if (prompts[button.dataset.nav]) sendQuery(prompts[button.dataset.nav]);
+        switchTab(button.dataset.nav);
+        sidebar.classList.remove("mobile-open");
       };
     });
 
-    document.getElementById("newChat").onclick = () => {
-      messages.replaceChildren();
-      query.value = "";
-      location.reload();
+    document.getElementById("mobileMenu").onclick = () => {
+      sidebar.classList.toggle("mobile-open");
     };
+
+    document.getElementById("newChat").onclick = startNewChat;
 
     for (let i = 101; i <= 108; i++) {
       const id = `E${i}`;
@@ -853,6 +1150,12 @@
       document.getElementById("serviceStatus").textContent = "Service unavailable";
     });
 
+    activeTab = state.activeTab || "helpdesk";
+    sessionId = state.activeSessionId || state.activeByTab[activeTab] || "";
+    if (!getSession(sessionId)) {
+      sessionId = createSession(activeTab).id;
+    }
+    loadSession(sessionId);
     query.focus();
   </script>
 </body>

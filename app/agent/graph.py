@@ -185,11 +185,29 @@ async def offline_agent_node(state: AgentState, tools: list[Any]) -> dict[str, A
         )
         return {"messages": [AIMessage(content=answer)], "tool_trace": []}
 
-    if re.search(r"\b(?:401k|401\(k\)|learning stipend|health insurance|payroll)\b", query, re.I):
+    if re.search(r"\b(?:401k|401\(k\)|learning stipend|health insurance|payroll)", query, re.I):
         answer = (
             "Northstar matches 4% of eligible 401(k) contributions after 90 days "
             "of service. Employees receive a $1,500 annual learning stipend. "
             "Payroll is issued on the last business day of each month."
+        )
+        return {"messages": [AIMessage(content=answer)], "tool_trace": []}
+
+    if re.search(r"\b(?:laptop refresh|refresh cycle|replacement cycle)\b", query, re.I):
+        answer = (
+            "Standard laptops are refreshed every 3 years from the assigned date. "
+            "IT may approve an earlier replacement when the device no longer "
+            "supports the required operating system, cannot meet performance "
+            "requirements, or has repeated failures."
+        )
+        return {"messages": [AIMessage(content=answer)], "tool_trace": []}
+
+    if re.search(r"\b(?:phishing|suspicious email|report.*email)\b", query, re.I):
+        answer = (
+            "Use the 'Report Phishing' button in your mail client or forward the "
+            "message with headers to security@northstarsystems.io. Do not click "
+            "links or open attachments. Security acknowledges reports within "
+            "30 minutes during business hours."
         )
         return {"messages": [AIMessage(content=answer)], "tool_trace": []}
 
