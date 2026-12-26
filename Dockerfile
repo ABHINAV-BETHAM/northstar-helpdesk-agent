@@ -10,6 +10,7 @@ COPY app ./app
 COPY mcp_server ./mcp_server
 COPY data ./data
 COPY frontend ./frontend
+COPY db ./db
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 

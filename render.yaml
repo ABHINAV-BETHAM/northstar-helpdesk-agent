@@ -1,0 +1,47 @@
+services:
+  - type: web
+    runtime: docker
+    name: northstar-helpdesk
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/status
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-4o-mini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: northstar-postgres
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: northstar-postgres
+          property: port
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: northstar-postgres
+          property: database
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: northstar-postgres
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: northstar-postgres
+          property: password
+      - key: CHROMA_COLLECTION
+        value: northstar_policies
+      - key: CHROMA_COLLECTION_GEMINI
+        value: northstar_policies_gemini
+
+databases:
+  - name: northstar-postgres
+    plan: free
+    databaseName: northstar
+    user: northstar
+    ipAllowList: []

@@ -2,10 +2,12 @@ import asyncio
 import re
 from pathlib import Path
 
-import chromadb
 from langchain_openai import OpenAIEmbeddings
+from openai import OpenAIError
 
+from app.agent.gemini import GeminiProviderError, gemini_embed_documents
 from app.config import get_settings
+from app.rag.client import get_chroma_client
 
 
 def _recursive_split(text: str, max_chars: int = 1400, overlap: int = 160) -> list[str]:
@@ -61,21 +63,36 @@ def parse_policy(path: Path) -> list[dict[str, str]]:
 
 async def ingest_policies() -> int:
     settings = get_settings()
-    client = chromadb.HttpClient(host=settings.chroma_host, port=settings.chroma_port)
-    collection = client.get_or_create_collection(settings.chroma_collection)
-    if collection.count():
-        return collection.count()
+    client = get_chroma_client(settings)
+    openai_collection = client.get_or_create_collection(settings.chroma_collection)
+    if openai_collection.count():
+        return openai_collection.count()
     policy_dir = Path(__file__).resolve().parents[2] / "data" / "policies"
     chunks = [
         chunk
         for path in sorted(policy_dir.glob("*.md"))
         for chunk in parse_policy(path)
     ]
-    embeddings = OpenAIEmbeddings(
-        model="text-embedding-3-small",
-        api_key=settings.openai_api_key,
-    )
-    vectors = await embeddings.aembed_documents([chunk["text"] for chunk in chunks])
+    texts = [chunk["text"] for chunk in chunks]
+    collection = openai_collection
+    if settings.openai_api_key:
+        try:
+            embeddings = OpenAIEmbeddings(
+                model="text-embedding-3-small",
+                api_key=settings.openai_api_key,
+            )
+            vectors = await embeddings.aembed_documents(texts)
+        except OpenAIError:
+            collection = client.get_or_create_collection(settings.chroma_collection_gemini)
+            if collection.count():
+                return collection.count()
+            vectors = await gemini_embed_documents(settings, texts)
+    else:
+        collection = client.get_or_create_collection(settings.chroma_collection_gemini)
+        if collection.count():
+            return collection.count()
+        vectors = await gemini_embed_documents(settings, texts)
+
     collection.add(
         ids=[chunk["chunk_id"] for chunk in chunks],
         embeddings=vectors,

@@ -1,8 +1,8 @@
 # Northstar Systems HR & IT Helpdesk Agent
 
 A runnable production-style helpdesk agent for a fictional SaaS company. It
-combines LangGraph, OpenAI, policy RAG, a standalone PostgreSQL MCP server,
-deterministic guardrails, ticket creation, and a voice interface.
+combines LangGraph, OpenAI with Gemini fallback, policy RAG, a standalone
+PostgreSQL MCP server, deterministic guardrails, ticket creation, and voice.
 
 ## Architecture
 
@@ -17,6 +17,8 @@ flowchart LR
     TOOLS --> MCP[Postgres MCP stdio server]
     TOOLS --> TICKET[Monday / Postgres ticket]
     TOOLS --> AGENT
+    AGENT -->|OpenAI failure| GEMINI[Gemini 3.5 Flash Lite]
+    GEMINI --> TOOLS
     AGENT --> OG
     OG --> API
     API -->|voice| STT[Whisper] --> AGENT
@@ -27,11 +29,29 @@ The same `invoke_agent` function handles chat and voice. Voice transcripts pass
 through the exact LangGraph pipeline before OpenAI TTS synthesizes the final
 redacted answer.
 
+## Public deployment
+
+The repository includes a Render Blueprint that creates the public web service
+and a private PostgreSQL database. The app uses local persistent Chroma storage
+inside its container, so no separate vector database service is required.
+
+1. Push this repository to GitHub.
+2. Open the Render Blueprint deploy link:
+   `https://render.com/deploy?repo=https://github.com/ABHINAV-BETHAM/northstar-helpdesk-agent`
+3. Enter `OPENAI_API_KEY` and `GEMINI_API_KEY` in the Render dashboard.
+4. Deploy the Blueprint. Render provides an HTTPS URL that works on desktop,
+   mobile, Chrome, Edge, Brave, and other modern browsers.
+
+The app initializes the PostgreSQL schema automatically on startup. It uses
+OpenAI first and switches to Gemini 3.5 Flash Lite when OpenAI is unavailable,
+has no credits, or returns an API error.
+
 ## Quickstart
 
 ### Docker Compose
 
-Copy `.env.example` to `.env`, add `OPENAI_API_KEY`, and run:
+Copy `.env.example` to `.env`, add `OPENAI_API_KEY` and/or `GEMINI_API_KEY`,
+and run:
 
 ```powershell
 docker compose up --build
@@ -49,7 +69,7 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
-# Set OPENAI_API_KEY in .env
+# Set OPENAI_API_KEY and/or GEMINI_API_KEY in .env
 docker compose up -d postgres chromadb
 python -m uvicorn app.main:app --reload
 ```
@@ -61,7 +81,7 @@ python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 cp .env.example .env
-# Set OPENAI_API_KEY in .env
+# Set OPENAI_API_KEY and/or GEMINI_API_KEY in .env
 docker compose up -d postgres chromadb
 python -m uvicorn app.main:app --reload
 ```
@@ -73,16 +93,19 @@ For local processes, set `POSTGRES_HOST=localhost`, `CHROMA_HOST=localhost`, and
 
 | Variable | Required | Purpose |
 |---|---:|---|
-| `OPENAI_API_KEY` | yes | OpenAI API access |
+| `OPENAI_API_KEY` | no | Primary OpenAI API key |
 | `OPENAI_MODEL` | no | Chat model, default `gpt-4o-mini` |
+| `GEMINI_API_KEY` | no | Gemini fallback API key |
+| `GEMINI_MODEL` | no | Gemini fallback model, default `gemini-3.5-flash-lite` |
 | `POSTGRES_HOST` | no | PostgreSQL host |
 | `POSTGRES_PORT` | no | PostgreSQL port |
 | `POSTGRES_DB` | no | Database name |
 | `POSTGRES_USER` | no | Database user |
 | `POSTGRES_PASSWORD` | no | Database password |
-| `CHROMA_HOST` | no | ChromaDB host |
+| `CHROMA_HOST` | no | ChromaDB host; omit for local persistent storage |
 | `CHROMA_PORT` | no | ChromaDB port |
 | `CHROMA_COLLECTION` | no | Policy collection name |
+| `CHROMA_COLLECTION_GEMINI` | no | Gemini embedding collection name |
 | `MONDAY_API_KEY` | no | monday.com API token |
 | `MONDAY_BOARD_ID` | no | monday.com destination board |
 
@@ -106,6 +129,10 @@ When monday.com credentials are omitted, `create_ticket` inserts a real
   email, street addresses, sensitive salary values, and card/bank numbers.
 - Voice requests use Whisper, the shared `invoke_agent`, and `tts-1` with the
   `alloy` voice.
+- OpenAI is the primary chat provider. On an OpenAI API error, the agent
+  automatically uses Gemini 3.5 Flash Lite with the same tools and LangGraph
+  state. Gemini is also used for the structured input classifier and Gemini
+  embeddings when OpenAI embedding access is unavailable.
 
 ## Testing
 
@@ -143,7 +170,7 @@ python -m tests.eval_questions --update-readme
 <!-- TEST_RESULTS_START -->
 ## Test Results
 
-Awaiting the first live run with a valid `OPENAI_API_KEY`. Run
+Awaiting the first live run with a valid provider API key. Run
 `python -m tests.eval_questions --update-readme` to replace this section with
 actual answers, sources, guardrail statuses, and tools used.
 <!-- TEST_RESULTS_END -->

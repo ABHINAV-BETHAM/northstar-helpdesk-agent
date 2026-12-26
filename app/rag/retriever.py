@@ -1,21 +1,33 @@
 import json
 
-import chromadb
+from chromadb.errors import InvalidCollectionException
 from langchain_core.tools import tool
 from langchain_openai import OpenAIEmbeddings
+from openai import OpenAIError
 
+from app.agent.gemini import GeminiProviderError, gemini_embed_query
 from app.config import get_settings
+from app.rag.client import get_chroma_client
 
 
 async def search_policies(query: str, limit: int = 4) -> dict[str, object]:
     settings = get_settings()
-    client = chromadb.HttpClient(host=settings.chroma_host, port=settings.chroma_port)
-    collection = client.get_collection(settings.chroma_collection)
-    embeddings = OpenAIEmbeddings(
-        model="text-embedding-3-small",
-        api_key=settings.openai_api_key,
-    )
-    vector = await embeddings.aembed_query(query)
+    client = get_chroma_client(settings)
+    try:
+        if settings.openai_api_key:
+            collection = client.get_collection(settings.chroma_collection)
+            if collection.count() == 0:
+                raise InvalidCollectionException("OpenAI policy collection is empty")
+            embeddings = OpenAIEmbeddings(
+                model="text-embedding-3-small",
+                api_key=settings.openai_api_key,
+            )
+            vector = await embeddings.aembed_query(query)
+        else:
+            raise InvalidCollectionException("OpenAI provider is not configured")
+    except (OpenAIError, InvalidCollectionException):
+        collection = client.get_collection(settings.chroma_collection_gemini)
+        vector = await gemini_embed_query(settings, query)
     result = collection.query(query_embeddings=[vector], n_results=limit)
     chunks = []
     for index, document in enumerate(result["documents"][0]):

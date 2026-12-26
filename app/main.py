@@ -5,22 +5,40 @@ from typing import Any
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+import asyncpg
+from chromadb.errors import ChromaError
 from openai import OpenAIError
 from pydantic import BaseModel
 
 from app.agent.graph import invoke_agent
+from app.agent.gemini import GeminiProviderError
 from app.rag.ingest import ingest_policies
+from app.config import get_settings
 from app.voice.pipeline import process_voice
 
 logger = logging.getLogger(__name__)
 
 
+async def initialize_database() -> None:
+    settings = get_settings()
+    sql_path = Path(__file__).resolve().parents[1] / "db" / "init.sql"
+    connection = await asyncpg.connect(settings.postgres_dsn)
+    try:
+        await connection.execute(sql_path.read_text(encoding="utf-8"))
+    finally:
+        await connection.close()
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     try:
+        await initialize_database()
+    except (asyncpg.PostgresError, OSError) as error:
+        logger.warning("Database initialization unavailable: %s", error)
+    try:
         await ingest_policies()
-    except OpenAIError as error:
-        logger.warning("Policy ingestion unavailable without OpenAI access: %s", error)
+    except (OpenAIError, GeminiProviderError, ChromaError) as error:
+        logger.warning("Policy ingestion unavailable: %s", error)
     yield
 
 

@@ -5,6 +5,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from openai import OpenAIError
 
+from app.agent.gemini import GeminiProviderError, gemini_generate_json
 from app.agent.prompts import SCOPE_CLASSIFIER_PROMPT
 from app.config import Settings
 
@@ -39,30 +40,51 @@ def deterministic_scope(text: str) -> bool:
 
 async def classify_request(text: str, settings: Settings) -> dict[str, object]:
     """Run the structured LLM classifier; local deterministic checks remain authoritative."""
-    llm = ChatOpenAI(
-        model=settings.openai_model,
-        api_key=settings.openai_api_key,
-        temperature=0,
-        model_kwargs={"response_format": {"type": "json_object"}},
-    )
+    if settings.openai_api_key:
+        try:
+            llm = ChatOpenAI(
+                model=settings.openai_model,
+                api_key=settings.openai_api_key,
+                temperature=0,
+                model_kwargs={"response_format": {"type": "json_object"}},
+            )
+            response = await llm.ainvoke(
+                [
+                    SystemMessage(content=SCOPE_CLASSIFIER_PROMPT),
+                    HumanMessage(content=text),
+                ]
+            )
+            result = json.loads(str(response.content))
+            return {
+                "is_injection": bool(result.get("is_injection", False)),
+                "in_scope": bool(result.get("in_scope", False)),
+                "reason": str(result.get("reason", "request classification")),
+            }
+        except OpenAIError:
+            pass
+        except (json.JSONDecodeError, TypeError):
+            return {
+                "is_injection": deterministic_injection(text),
+                "in_scope": deterministic_scope(text),
+                "reason": "classifier response was not valid JSON",
+            }
+
     try:
-        response = await llm.ainvoke(
-            [
-                SystemMessage(content=SCOPE_CLASSIFIER_PROMPT),
-                HumanMessage(content=text),
-            ]
+        result = await gemini_generate_json(
+            settings,
+            system_prompt=SCOPE_CLASSIFIER_PROMPT,
+            user_prompt=text,
         )
-        result = json.loads(str(response.content))
         return {
             "is_injection": bool(result.get("is_injection", False)),
             "in_scope": bool(result.get("in_scope", False)),
             "reason": str(result.get("reason", "request classification")),
         }
-    except (json.JSONDecodeError, TypeError):
+    except GeminiProviderError:
         return {
             "is_injection": deterministic_injection(text),
             "in_scope": deterministic_scope(text),
-            "reason": "classifier response was not valid JSON",
+            "reason": "both classifier providers unavailable",
         }
     except OpenAIError:
         return {

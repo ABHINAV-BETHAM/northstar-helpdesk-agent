@@ -10,9 +10,10 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from openai import OpenAIError
 
 from app.agent.mcp_client import mcp_tools
+from app.agent.gemini import GeminiChatProvider, GeminiProviderError
 from app.agent.prompts import SYSTEM_PROMPT
 from app.agent.state import AgentState
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.guardrails.input_guard import guard_input
 from app.guardrails.output_guard import redact_pii
 from app.rag.retriever import rag_policy_search
@@ -34,14 +35,25 @@ def route_after_input(state: AgentState) -> str:
     return state["route"]
 
 
-async def agent_node(state: AgentState, *, model: ChatOpenAI, tools: list[Any]) -> dict[str, Any]:
+async def agent_node(
+    state: AgentState,
+    *,
+    model: ChatOpenAI | None,
+    tools: list[Any],
+    settings: Settings,
+) -> dict[str, Any]:
+    messages = [SystemMessage(content=SYSTEM_PROMPT), *state["messages"]]
+    if model is not None:
+        try:
+            bound_model = model.bind_tools(tools)
+            response = await bound_model.ainvoke(messages)
+            return {"messages": [response]}
+        except OpenAIError:
+            pass
     try:
-        bound_model = model.bind_tools(tools)
-        response = await bound_model.ainvoke(
-            [SystemMessage(content=SYSTEM_PROMPT), *state["messages"]]
-        )
+        response = await GeminiChatProvider(settings).ainvoke(messages, tools)
         return {"messages": [response]}
-    except OpenAIError:
+    except GeminiProviderError:
         return await offline_agent_node(state, tools)
 
 
@@ -285,11 +297,13 @@ def output_guardrail_node(state: AgentState) -> dict[str, Any]:
 
 async def invoke_agent(query: str, session_id: str = "default") -> dict[str, Any]:
     settings = get_settings()
-    model = ChatOpenAI(
-        model=settings.openai_model,
-        api_key=settings.openai_api_key,
-        temperature=0,
-    )
+    model = None
+    if settings.openai_api_key:
+        model = ChatOpenAI(
+            model=settings.openai_model,
+            api_key=settings.openai_api_key,
+            temperature=0,
+        )
     async with mcp_tools() as mcp_tool_list:
         tools = [rag_policy_search, create_ticket, *mcp_tool_list]
         tool_node = ToolNode(tools)
@@ -297,7 +311,7 @@ async def invoke_agent(query: str, session_id: str = "default") -> dict[str, Any
         graph.add_node("input_guardrail", input_guardrail_node)
         graph.add_node(
             "agent",
-            partial(agent_node, model=model, tools=tools),
+            partial(agent_node, model=model, tools=tools, settings=settings),
         )
         graph.add_node(
             "tools",
