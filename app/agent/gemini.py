@@ -227,10 +227,11 @@ async def gemini_transcribe(
     except (httpx.HTTPError, json.JSONDecodeError, ValueError) as error:
         raise GeminiProviderError("Gemini transcription request failed") from error
     try:
-        parts = data["candidates"][0]["content"]["parts"]
-        return "".join(part.get("text", "") for part in parts).strip()
+        candidate = data["candidates"][0]
     except (KeyError, IndexError, TypeError) as error:
-        raise GeminiProviderError("Gemini returned no transcript") from error
+        raise GeminiProviderError("Gemini returned no transcription candidate") from error
+    parts = candidate.get("content", {}).get("parts", [])
+    return "".join(part.get("text", "") for part in parts).strip()
 
 
 class GeminiChatProvider:
