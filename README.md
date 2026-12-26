@@ -133,6 +133,9 @@ When monday.com credentials are omitted, `create_ticket` inserts a real
   automatically uses Gemini 3.5 Flash Lite with the same tools and LangGraph
   state. Gemini is also used for the structured input classifier and Gemini
   embeddings when OpenAI embedding access is unavailable.
+- Voice transcription falls back to Gemini when OpenAI Whisper is unavailable.
+  If OpenAI TTS is unavailable, the browser speaks the redacted answer using
+  its built-in speech synthesis.
 
 ## Testing
 

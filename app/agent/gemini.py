@@ -1,4 +1,5 @@
 import json
+import base64
 from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
@@ -183,6 +184,53 @@ async def gemini_generate_json(
     if not isinstance(parsed, dict):
         raise GeminiProviderError("Gemini JSON response must be an object")
     return parsed
+
+
+async def gemini_transcribe(
+    settings: Settings,
+    *,
+    audio: bytes,
+    mime_type: str,
+) -> str:
+    if not settings.gemini_api_key:
+        raise GeminiProviderError("GEMINI_API_KEY is not configured")
+    body = {
+        "contents": [{
+            "role": "user",
+            "parts": [
+                {
+                    "inline_data": {
+                        "mime_type": mime_type,
+                        "data": base64.b64encode(audio).decode("ascii"),
+                    }
+                },
+                {
+                    "text": (
+                        "Transcribe the spoken words in this audio exactly. "
+                        "Return only the transcript, without labels."
+                    )
+                },
+            ],
+        }],
+        "generationConfig": {"temperature": 0},
+    }
+    url = f"{GEMINI_API_URL}/{settings.gemini_model}:generateContent"
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+            response = await client.post(
+                url,
+                params={"key": settings.gemini_api_key},
+                json=body,
+            )
+            response.raise_for_status()
+            data = response.json()
+    except (httpx.HTTPError, json.JSONDecodeError, ValueError) as error:
+        raise GeminiProviderError("Gemini transcription request failed") from error
+    try:
+        parts = data["candidates"][0]["content"]["parts"]
+        return "".join(part.get("text", "") for part in parts).strip()
+    except (KeyError, IndexError, TypeError) as error:
+        raise GeminiProviderError("Gemini returned no transcript") from error
 
 
 class GeminiChatProvider:
